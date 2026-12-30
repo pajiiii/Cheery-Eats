@@ -28,6 +28,14 @@ const address = ref('');
 const quantities = ref({});
 const prepMinutes = ref({});
 const codes = ref({});
+const reasons = ref({});
+const fundLabels = { PAYMENT: '模拟支付', REFUND: '退款', COMPENSATION: '补偿', PENALTY: '罚款', SETTLEMENT: '结算收入' };
+const fundStates = { SUCCESS: '成功', PENDING: '待处理', FAILED: '失败' };
+const decisions = {
+  'merchant-fault': '商家责任', 'merchant-emergency': '商家突发情况',
+  'rider-fault': '骑手责任', 'rider-emergency': '骑手突发情况，已改派',
+  delay: '等餐超时属实', deny: '已驳回', pending: '异常处理中'
+};
 const busy = ref(false);
 const error = ref('');
 const syncError = ref('');
@@ -40,7 +48,7 @@ const cart = computed(() => products.value.flatMap(product => {
   return quantity > 0 ? [{ productId: product.id, quantity }] : [];
 }));
 const currency = cent => '¥' + (cent / 100).toFixed(2);
-const time = iso => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+const time = iso => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const taskNames = { OPEN: '待认领', CLAIMED: '已认领', ARRIVED: '已到店', PICKED_UP: '已取餐' };
 
 function saveSession(next) {
@@ -54,6 +62,7 @@ function saveSession(next) {
     quantities.value = {};
     address.value = '';
     codes.value = {};
+    reasons.value = {};
     prepMinutes.value = {};
     syncError.value = '';
   }
@@ -133,6 +142,7 @@ function createOrder() {
 }
 
 function availableAction(order) {
+  if (order.frozen) return null;
   if (props.role === 'customer') {
     if (order.status === 'PENDING_PAYMENT') return 'pay';
     if (order.status === 'DELIVERED') return 'confirm';
@@ -144,6 +154,7 @@ function availableAction(order) {
   if (props.role === 'rider') {
     if (order.canClaim && !orders.value.some(item =>
       item.isAssignee && ['PREPARING', 'READY', 'DELIVERING'].includes(item.status))) return 'claim';
+    if (order.isAssignee && order.handoverPending) return 'handover';
     if (order.isAssignee && order.taskStatus === 'CLAIMED') return 'arrive';
     if (order.isAssignee && order.taskStatus === 'ARRIVED' && order.status === 'READY') return 'pickup';
     if (order.isAssignee && order.status === 'DELIVERING') return 'deliver';
@@ -152,13 +163,24 @@ function availableAction(order) {
 }
 const actionableOrders = computed(() => orders.value.map(order => ({ ...order, action: availableAction(order) })));
 
-function act(order) {
+function act(order, action = order.action) {
+  if (action === 'cancel') {
+    const { materialCent, deliveryCent, refundCent } = order.cancellation;
+    const preview = order.paidAt
+      ? '扣餐料费 ' + currency(materialCent) + '，配送费 ' + currency(deliveryCent) + '，应退 ' + currency(refundCent)
+      : '尚未付款，无需退款';
+    if (!window.confirm(preview + '。确认取消订单 #' + order.id + '？')) return;
+  }
+  if (action === 'reject' && !window.confirm('确认拒绝订单 #' + order.id + ' 并全额退款？')) return;
   return submit(async () => {
     const body = { version: order.version };
-    if (order.action === 'accept') body.readyMinutes = Number(prepMinutes.value[order.id] ?? 15);
-    if (order.action === 'pickup') body.code = (codes.value[order.id] ?? '').trim();
-    await request('/orders/' + order.id + '/actions/' + order.action, { body });
-    if (order.action === 'pickup') delete codes.value[order.id];
+    if (action === 'accept') body.readyMinutes = Number(prepMinutes.value[order.id] ?? 15);
+    if (['pickup', 'handover'].includes(action)) body.code = (codes.value[order.id] ?? '').trim();
+    if (action === 'cancel') body.refundCent = order.cancellation.refundCent;
+    if (['incident', 'delay', 'unavailable'].includes(action)) body.reason = reasons.value[order.id];
+    await request('/orders/' + order.id + '/actions/' + action, { body });
+    delete codes.value[order.id];
+    delete reasons.value[order.id];
   });
 }
 
@@ -226,6 +248,24 @@ onUnmounted(() => {
             <p v-if="order.estimatedReadyAt">预计出餐 {{ time(order.estimatedReadyAt) }}</p>
             <p v-if="taskNames[order.taskStatus]">配送进度 {{ taskNames[order.taskStatus] }}</p>
             <p v-if="order.pickupCode" class="code">取餐码 <strong>{{ order.pickupCode }}</strong></p>
+            <p v-if="order.claimDeadline" class="notice">已改派，请在 {{ time(order.claimDeadline) }} 前认领</p>
+            <p v-if="order.handoverPending" class="notice">配送接力待交接
+              <strong v-if="order.handoverCode"> · 请向新骑手提供交接码 {{ order.handoverCode }}</strong>
+            </p>
+            <p v-if="order.frozen" class="notice">异常处理中，订单已暂停</p>
+            <p v-for="event in order.exceptions" :key="event.id" class="muted">
+              申请 #{{ event.id }} · {{ decisions[event.decision || 'pending'] }} · {{ event.reason }}
+            </p>
+            <div v-if="order.funds.length" class="ledger">
+              <p v-if="order.deductions" class="muted">
+                已扣餐料费 {{ currency(order.deductions.materialCent) }} · 配送费 {{ currency(order.deductions.deliveryCent) }}
+              </p>
+              <p v-for="entry in order.funds" :key="entry.id">
+                {{ fundLabels[entry.kind] }}{{ fundStates[entry.status] }}
+                <strong>{{ currency(entry.amountCent) }}</strong>
+                <span v-if="entry.failureReason"> · 退款记录 #{{ entry.id }} · {{ entry.failureReason }}</span>
+              </p>
+            </div>
             <details v-if="order.history?.length">
               <summary>操作记录</summary>
               <ol><li v-for="(entry, index) in order.history" :key="index">{{ time(entry.createdAt) }} {{ actionLabels[entry.action] }}</li></ol>
@@ -234,9 +274,21 @@ onUnmounted(() => {
               <label v-if="order.action === 'accept'">预计分钟
                 <input type="number" :value="prepMinutes[order.id] ?? 15" @input="prepMinutes[order.id] = $event.target.value" min="1" max="120" step="1" required>
               </label>
-              <label v-if="order.action === 'pickup'">取餐码 <input v-model.trim="codes[order.id]" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+              <label v-if="['pickup','handover'].includes(order.action)">{{ order.action === 'pickup' ? '取餐码' : '交接码' }} <input v-model.trim="codes[order.id]" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
               <button :disabled="busy">{{ actionLabels[order.action] }}</button>
             </form>
+            <button v-if="order.cancellation" class="quiet actions" :disabled="busy" @click="act(order, 'cancel')">取消订单</button>
+            <button v-if="order.action === 'accept'" class="quiet actions" :disabled="busy" @click="act(order, 'reject')">拒单并全额退款</button>
+            <details v-if="!order.frozen && (order.action === 'ready' || (order.isAssignee && !order.handoverPending))">
+              <summary>异常上报</summary>
+              <label>异常原因<input v-model.trim="reasons[order.id]" maxlength="200" placeholder="请说明发生了什么"></label>
+              <button v-if="role === 'merchant'" :disabled="busy || !reasons[order.id]" @click="act(order, 'unavailable')">上报无法出餐</button>
+              <template v-else>
+                <button :disabled="busy || !reasons[order.id]" @click="act(order, 'incident')">上报配送异常</button>
+                <button v-if="order.canReportDelay" :disabled="busy || !reasons[order.id]" @click="act(order, 'delay')">上报等餐超时</button>
+                <p v-else-if="order.waitUntil" class="muted">{{ time(order.waitUntil) }} 后可上报等餐超时</p>
+              </template>
+            </details>
           </article>
         </div>
       </section>

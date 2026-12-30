@@ -1,62 +1,60 @@
 import { randomInt } from 'node:crypto';
-import { deliveryFeeCent } from '../../config/demo.js';
+import { deliveryFeeCent, timeouts } from '../../config/demo.js';
 import { HttpError } from '../../common/http-error.js';
+import { createLedger, quote } from '../funds/ledger.js';
+import { createReviews } from '../exceptions/reviews.js';
 
+const cancellable = ['PENDING_PAYMENT', 'WAITING_ACCEPT', 'PREPARING', 'READY', 'DELIVERING'];
 const rules = {
   pay: ['customer', ['PENDING_PAYMENT']],
+  cancel: ['customer', cancellable],
+  reject: ['merchant', ['WAITING_ACCEPT']],
   accept: ['merchant', ['WAITING_ACCEPT']],
   ready: ['merchant', ['PREPARING']],
-  claim: ['rider', ['PREPARING', 'READY']],
+  unavailable: ['merchant', ['PREPARING']],
+  claim: ['rider', ['PREPARING', 'READY', 'DELIVERING']],
   arrive: ['rider', ['PREPARING', 'READY']],
   pickup: ['rider', ['READY']],
+  incident: ['rider', ['PREPARING', 'READY', 'DELIVERING']],
+  delay: ['rider', ['PREPARING']],
+  handover: ['rider', ['DELIVERING']],
   deliver: ['rider', ['DELIVERING']],
   confirm: ['customer', ['DELIVERED']]
 };
 
-export function createOrderService(db) {
+const sixDigits = () => String(randomInt(1_000_000)).padStart(6, '0');
+const after = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
+
+export function createOrderService(db, clock = Date.now) {
+  const ledger = createLedger(db);
+  const timestamp = () => new Date(clock()).toISOString();
   const orderQuery = `
-    SELECT o.*, t.rider_id, t.status AS task_status, t.id AS task_id
+    SELECT o.*, t.rider_id, t.status AS task_status, t.id AS task_id,
+      t.arrived_at, t.claim_deadline, t.handover_code, prev.rider_id AS previous_rider,
+      e.id AS pending
     FROM orders o LEFT JOIN delivery_tasks t ON t.order_id = o.id AND t.active = 1
+    LEFT JOIN delivery_tasks prev ON prev.id = t.previous_task_id
+    LEFT JOIN exceptions e ON e.order_id = o.id AND e.status = 'PENDING'
   `;
   const readOrder = db.prepare(orderQuery + ' WHERE o.id = ?');
   const priorRider = db.prepare('SELECT 1 FROM delivery_tasks WHERE order_id = ? AND rider_id = ?');
   const items = db.prepare('SELECT product_id AS productId, name, price_cent AS priceCent, quantity FROM order_items WHERE order_id = ?');
   const history = db.prepare(`
-    SELECT l.action, l.from_status AS fromStatus, l.to_status AS toStatus,
-           l.created_at AS createdAt, a.role AS actorRole
-    FROM order_logs l JOIN accounts a ON a.id = l.actor_id
+    SELECT l.action, l.from_status AS fromStatus, l.to_status AS toStatus, l.reason,
+           l.created_at AS createdAt, COALESCE(a.role, 'system') AS actorRole
+    FROM order_logs l LEFT JOIN accounts a ON a.id = l.actor_id
     WHERE l.order_id = ? ORDER BY l.id
   `);
-  const insertLog = db.prepare('INSERT INTO order_logs (order_id, actor_id, action, from_status, to_status, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-
-  function canClaim(row) {
-    return row.task_status === 'OPEN' && ['PREPARING', 'READY'].includes(row.status);
-  }
-
-  function present(row, actor) {
-    const isRider = actor.role === 'rider';
-    const isAssignee = isRider && assignedTo(row, actor);
-    const showDetails = !isRider || isAssignee;
-    return {
-      id: row.id,
-      status: row.status,
-      version: row.version,
-      createdAt: row.created_at,
-      estimatedReadyAt: row.estimated_ready_at,
-      paidAt: row.paid_at,
-      subtotalCent: row.subtotal_cent,
-      deliveryFeeCent: row.delivery_fee_cent,
-      totalCent: row.subtotal_cent + row.delivery_fee_cent,
-      taskStatus: row.task_status,
-      canClaim: isRider && canClaim(row),
-      isAssignee,
-      address: showDetails ? row.address : undefined,
-      pickupCode: actor.role === 'merchant' && ['PREPARING', 'READY'].includes(row.status)
-        ? row.pickup_code : undefined,
-      items: items.all(row.id),
-      history: showDetails ? history.all(row.id) : undefined
-    };
-  }
+  const insertLog = db.prepare('INSERT INTO order_logs (order_id, actor_id, action, from_status, to_status, created_at, reason) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const funds = db.prepare(`SELECT id, kind, status, amount_cent AS amountCent, failure_reason AS failureReason
+    FROM fund_records WHERE order_id = ? AND account_id = ? ORDER BY id`);
+  const events = db.prepare(`SELECT id, type, status, reason, decision FROM exceptions
+    WHERE order_id = ? AND (? <> 'rider' OR requester_id = ?) ORDER BY id DESC`);
+  const deductions = db.prepare(`
+    SELECT COALESCE(SUM(CASE WHEN a.role = 'merchant' THEN f.amount_cent END), 0) AS materialCent,
+           COALESCE(SUM(CASE WHEN a.role = 'rider' THEN f.amount_cent END), 0) AS deliveryCent
+    FROM fund_records f JOIN accounts a ON a.id = f.account_id
+    WHERE f.order_id = ? AND f.kind = 'SETTLEMENT'`);
 
   function get(id) {
     const row = readOrder.get(id);
@@ -64,15 +62,46 @@ export function createOrderService(db) {
     return row;
   }
 
-  function assignedTo(row, actor) {
-    return row.rider_id === actor.id ||
-      (['DELIVERED', 'COMPLETED'].includes(row.status) && !!priorRider.get(row.id, actor.id));
+  function canClaim(row, actor) {
+    return !row.pending && row.task_status === 'OPEN' && row.previous_rider !== actor.id &&
+      ['PREPARING', 'READY', 'DELIVERING'].includes(row.status);
   }
 
   function hasAccess(row, actor) {
     if (actor.role === 'customer') return row.customer_id === actor.id;
-    if (actor.role === 'merchant') return row.merchant_id === actor.id && row.status !== 'PENDING_PAYMENT';
-    return canClaim(row) || assignedTo(row, actor);
+    if (actor.role === 'merchant') return row.merchant_id === actor.id && !!row.paid_at;
+    return canClaim(row, actor) || !!priorRider.get(row.id, actor.id);
+  }
+
+  function present(row, actor) {
+    const isRider = actor.role === 'rider';
+    const isAssignee = isRider && row.rider_id === actor.id;
+    const showDetails = !isRider || isAssignee;
+    const waitUntil = row.arrived_at && row.status === 'PREPARING' ? after(row.arrived_at, timeouts.wait) : null;
+    return {
+      id: row.id, status: row.status, version: row.version,
+      createdAt: row.created_at, estimatedReadyAt: row.estimated_ready_at, paidAt: row.paid_at,
+      subtotalCent: row.subtotal_cent, deliveryFeeCent: row.delivery_fee_cent,
+      totalCent: row.subtotal_cent + row.delivery_fee_cent,
+      taskStatus: row.task_status, isAssignee,
+      canClaim: isRider && canClaim(row, actor),
+      address: showDetails ? row.address : undefined,
+      pickupCode: actor.role === 'merchant' && ['PREPARING', 'READY'].includes(row.status)
+        ? row.pickup_code : undefined,
+      items: items.all(row.id),
+      history: showDetails ? history.all(row.id) : undefined,
+      frozen: !!row.pending,
+      exceptions: events.all(row.id, actor.role, actor.id),
+      funds: funds.all(row.id, actor.id),
+      deductions: actor.role === 'customer' && row.status === 'CANCELLED' && row.paid_at
+        ? deductions.get(row.id) : undefined,
+      cancellation: actor.role === 'customer' && !row.pending && cancellable.includes(row.status)
+        ? quote(row) : undefined,
+      claimDeadline: row.claim_deadline,
+      handoverPending: !!row.handover_code,
+      handoverCode: isRider && actor.id === row.previous_rider ? row.handover_code : undefined,
+      waitUntil, canReportDelay: !!(isAssignee && waitUntil && timestamp() >= waitUntil)
+    };
   }
 
   function detail(id, actor) {
@@ -82,20 +111,8 @@ export function createOrderService(db) {
   }
 
   function list(actor) {
-    let rows;
-    if (actor.role === 'customer') {
-      rows = db.prepare(orderQuery + ' WHERE o.customer_id = ? ORDER BY o.id DESC').all(actor.id);
-    } else if (actor.role === 'merchant') {
-      rows = db.prepare(orderQuery + " WHERE o.merchant_id = ? AND o.status <> 'PENDING_PAYMENT' ORDER BY o.id DESC").all(actor.id);
-    } else {
-      rows = db.prepare(orderQuery + `
-        WHERE t.rider_id = ? OR (t.status = 'OPEN' AND o.status IN ('PREPARING', 'READY'))
-          OR (o.status IN ('DELIVERED', 'COMPLETED') AND EXISTS (
-            SELECT 1 FROM delivery_tasks dt WHERE dt.order_id = o.id AND dt.rider_id = ?
-          )) ORDER BY o.id DESC
-      `).all(actor.id, actor.id);
-    }
-    return rows.map(row => present(row, actor));
+    const rows = db.prepare(orderQuery + ' ORDER BY o.id DESC').all();
+    return rows.filter(row => hasAccess(row, actor)).map(row => present(row, actor));
   }
 
   const create = db.transaction((actor, body) => {
@@ -122,21 +139,62 @@ export function createOrderService(db) {
       throw new HttpError(400, '每笔订单只能包含同一家商户的菜品');
     }
     const subtotal = selections.reduce((sum, item) => sum + item.price_cent * item.quantity, 0);
-    const now = new Date().toISOString();
-    const code = String(randomInt(1_000_000)).padStart(6, '0');
+    const now = timestamp();
+    const code = sixDigits();
     const { lastInsertRowid: id } = db.prepare(`
-      INSERT INTO orders (customer_id, merchant_id, address, status, subtotal_cent, delivery_fee_cent, pickup_code, created_at)
-      VALUES (?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?)
-    `).run(actor.id, merchantId, address, subtotal, deliveryFeeCent, code, now);
+      INSERT INTO orders (customer_id, merchant_id, address, status, subtotal_cent, delivery_fee_cent, pickup_code, created_at, material_cent, partial_delivery_cent)
+      VALUES (?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?, ?, ?)
+    `).run(actor.id, merchantId, address, subtotal, deliveryFeeCent, code, now,
+      Math.round(subtotal * 30 / 100), Math.round(deliveryFeeCent / 2));
     const insertItem = db.prepare('INSERT INTO order_items (order_id, product_id, name, price_cent, quantity) VALUES (?, ?, ?, ?, ?)');
     for (const item of selections) insertItem.run(id, item.id, item.name, item.price_cent, item.quantity);
-    insertLog.run(id, actor.id, 'create', null, 'PENDING_PAYMENT', now);
+    insertLog.run(id, actor.id, 'create', null, 'PENDING_PAYMENT', now, null);
     return detail(id, actor);
   });
 
-  function updateTask(id, status) {
-    db.prepare('UPDATE delivery_tasks SET status = ? WHERE id = ?').run(status, id);
+  function finish(row, actorId, action, now, status = row.status, reason = null) {
+    db.prepare('UPDATE orders SET status = ?, version = version + 1 WHERE id = ?').run(status, row.id);
+    insertLog.run(row.id, actorId, action, row.status, status, now, reason);
   }
+
+  function closeTask(row, reason) {
+    db.prepare("UPDATE delivery_tasks SET active = 0, status = 'CLOSED', close_reason = ?, handover_code = NULL WHERE id = ?")
+      .run(reason, row.task_id);
+  }
+
+  function cancel(row, actorId, action, now, options = {}) {
+    closeTask(row, 'CANCELLED');
+    ledger.refund(row, now, options);
+    finish(row, actorId, action, now, 'CANCELLED', options.decision ?? action);
+  }
+
+  function complete(row, actorId, action, now) {
+    ledger.settle(row, now);
+    finish(row, actorId, action, now, 'COMPLETED');
+  }
+
+  const reviews = createReviews(db, { get, finish, closeTask, cancel, sixDigits, timestamp });
+
+  function expire(row, now) {
+    if (row.pending) return false;
+    if (row.status === 'PENDING_PAYMENT' && now >= after(row.created_at, timeouts.pay)) {
+      cancel(row, null, 'payTimeout', now);
+    } else if (row.status === 'WAITING_ACCEPT' && now >= after(row.paid_at, timeouts.accept)) {
+      cancel(row, null, 'acceptTimeout', now);
+    } else if (row.status === 'DELIVERED' && row.delivered_at && now >= after(row.delivered_at, timeouts.confirm)) {
+      complete(row, null, 'autoConfirm', now);
+    } else if (row.task_status === 'OPEN' && row.claim_deadline && now >= row.claim_deadline) {
+      cancel(row, null, 'claimTimeout', now);
+    } else return false;
+    return true;
+  }
+
+  const candidates = db.prepare(orderQuery + `
+    WHERE o.status IN ('PENDING_PAYMENT','WAITING_ACCEPT','DELIVERED') OR t.claim_deadline IS NOT NULL`);
+  const scan = db.transaction(() => {
+    const now = timestamp();
+    for (const row of candidates.all()) expire(row, now);
+  });
 
   const applyAction = db.transaction((id, actor, action, body) => {
     if (!Object.hasOwn(rules, action)) throw new HttpError(404, '未知订单操作');
@@ -149,29 +207,43 @@ export function createOrderService(db) {
       throw new HttpError(404, '找不到订单');
     }
     if (!Number.isSafeInteger(body?.version) || body.version < 1) throw new HttpError(400, '缺少有效的订单版本');
-    if (action === 'pay' && row.paid_at) return present(row, actor);
+    if ((action === 'pay' && row.paid_at) ||
+        (action === 'cancel' && row.status === 'CANCELLED') ||
+        (action === 'reject' && row.status === 'CANCELLED' && row.paid_at) ||
+        (action === 'pickup' && row.task_status === 'PICKED_UP' && body.code === row.pickup_code)) {
+      return present(row, actor);
+    }
+    if (row.pending) throw new HttpError(409, '异常处理中，暂不能操作');
     if (row.version !== body.version) throw new HttpError(409, '订单已更新，请刷新后再操作');
     if (!states.includes(row.status)) throw new HttpError(409, '当前订单状态不允许此操作');
 
-    const now = new Date().toISOString();
+    const now = timestamp();
+    // Commit the timeout even when the competing client action is denied.
+    if (expire(row, now)) return null;
     let status = row.status;
-    let paidAt = row.paid_at;
-    let readyAt = row.estimated_ready_at;
-
     switch (action) {
+      case 'cancel':
+        if (body.refundCent !== quote(row).refundCent) throw new HttpError(409, '请重新确认最新退款金额');
+        cancel(row, actor.id, action, now, { customerCancel: true });
+        return detail(id, actor);
+      case 'reject':
+        cancel(row, actor.id, action, now);
+        return detail(id, actor);
+      case 'incident':
+      case 'unavailable':
+      case 'delay':
+        reviews.report(row, actor, action, body.reason, now);
+        return detail(id, actor);
       case 'pay':
         status = 'WAITING_ACCEPT';
-        paidAt = now;
-        db.prepare(`
-          INSERT INTO fund_records (order_id, business_key, kind, amount_cent, created_at)
-          VALUES (?, ?, 'PAYMENT', ?, ?)
-        `).run(id, 'payment:' + id, row.subtotal_cent + row.delivery_fee_cent, now);
+        db.prepare('UPDATE orders SET paid_at = ? WHERE id = ?').run(now, id);
+        ledger.record(row, now, 'PAYMENT', actor.id, row.subtotal_cent + row.delivery_fee_cent);
         break;
       case 'accept':
         if (!Number.isInteger(body.readyMinutes) || body.readyMinutes < 1 || body.readyMinutes > 120) {
           throw new HttpError(400, '预计出餐时间须为 1 至 120 分钟');
         }
-        readyAt = new Date(Date.now() + body.readyMinutes * 60_000).toISOString();
+        db.prepare('UPDATE orders SET estimated_ready_at = ? WHERE id = ?').run(after(now, body.readyMinutes * 60_000), id);
         status = 'PREPARING';
         db.prepare("INSERT INTO delivery_tasks (order_id, status) VALUES (?, 'OPEN')").run(id);
         break;
@@ -179,39 +251,61 @@ export function createOrderService(db) {
         status = 'READY';
         break;
       case 'claim':
-        if (!canClaim(row)) throw new HttpError(409, '任务已被认领或已关闭');
+        if (!canClaim(row, actor)) throw new HttpError(409, '任务已关闭或需要另一位骑手认领');
         if (db.prepare('SELECT 1 FROM delivery_tasks WHERE rider_id = ? AND active = 1').get(actor.id)) {
           throw new HttpError(409, '请先完成当前配送任务');
         }
-        db.prepare("UPDATE delivery_tasks SET status = 'CLAIMED', rider_id = ? WHERE id = ?").run(actor.id, row.task_id);
+        db.prepare("UPDATE delivery_tasks SET status = 'CLAIMED', rider_id = ?, claim_deadline = NULL WHERE id = ?").run(actor.id, row.task_id);
         break;
       case 'arrive':
         if (row.task_status !== 'CLAIMED') throw new HttpError(409, '当前任务不能确认到店');
-        updateTask(row.task_id, 'ARRIVED');
+        db.prepare("UPDATE delivery_tasks SET status = 'ARRIVED', arrived_at = ? WHERE id = ?").run(now, row.task_id);
+        break;
+      case 'handover':
+        if (!row.handover_code || row.task_status !== 'CLAIMED') throw new HttpError(409, '无需交接');
+        if (body.code !== row.handover_code) throw new HttpError(400, '交接码不正确');
+        db.prepare("UPDATE delivery_tasks SET status = 'PICKED_UP', handover_code = NULL WHERE id = ?").run(row.task_id);
         break;
       case 'pickup':
         if (row.task_status !== 'ARRIVED') throw new HttpError(409, '请先确认到店');
         if (body.code !== row.pickup_code) throw new HttpError(400, '取餐码不正确');
-        updateTask(row.task_id, 'PICKED_UP');
+        db.prepare("UPDATE delivery_tasks SET status = 'PICKED_UP' WHERE id = ?").run(row.task_id);
         status = 'DELIVERING';
         break;
       case 'deliver':
-        if (row.task_status !== 'PICKED_UP') throw new HttpError(409, '请先确认取餐');
+        if (row.task_status !== 'PICKED_UP') throw new HttpError(409, '请先确认取餐或交接');
         db.prepare("UPDATE delivery_tasks SET status = 'DELIVERED', active = 0 WHERE id = ?").run(row.task_id);
+        db.prepare('UPDATE orders SET delivered_at = ? WHERE id = ?').run(now, id);
         status = 'DELIVERED';
         break;
       case 'confirm':
-        status = 'COMPLETED';
-        break;
+        complete(row, actor.id, action, now);
+        return detail(id, actor);
     }
-    db.prepare('UPDATE orders SET status = ?, version = version + 1, paid_at = ?, estimated_ready_at = ? WHERE id = ?').run(status, paidAt, readyAt, id);
-    insertLog.run(id, actor.id, action, row.status, status, now);
-    return present(readOrder.get(id), actor);
+    finish(row, actor.id, action, now, status);
+    return detail(id, actor);
+  });
+
+  const simulateFailure = db.transaction(id => {
+    const row = get(id);
+    if (!row.paid_at || !cancellable.includes(row.status)) throw new HttpError(409, '仅能模拟已支付且未送达的订单');
+    db.prepare('INSERT OR IGNORE INTO demo_refund_failures VALUES (?)').run(id);
   });
 
   return {
-    list, detail,
-    create: (actor, body) => create.immediate(actor, body),
-    applyAction: (id, actor, action, body) => applyAction.immediate(id, actor, action, body)
+    // The CLI can commit a review between queries. Keep each HTTP read on one snapshot.
+    list: db.transaction(list).deferred,
+    detail: db.transaction(detail).deferred,
+    scan: scan.immediate,
+    review: reviews.review,
+    pending: reviews.pending,
+    retryRefund: db.transaction(id => ledger.retry(id, timestamp())).immediate,
+    simulateFailure: simulateFailure.immediate,
+    create: create.immediate,
+    applyAction(id, actor, action, body) {
+      const result = applyAction.immediate(id, actor, action, body);
+      if (!result) throw new HttpError(409, '已超过操作期限，请查看最新订单');
+      return result;
+    }
   };
 }

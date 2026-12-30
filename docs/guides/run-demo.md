@@ -27,6 +27,35 @@ npm.cmd run dev
 
 前台页面每两秒轮询更新，操作后也会立即刷新。遇到“订单已更新，请刷新后再操作”时，页面会读取最新版本，可确认状态后重试。服务重启后重新登录即可查到已保存订单。
 
+## 异常演示
+
+从根目录另开一个 PowerShell 窗口执行审核命令。若后端指定了 `DELIVERY_DB_PATH`，两个窗口应使用相同的绝对路径。以下数字仅作示例，按界面实际编号替换。
+
+1. 食客购买一份 26 元照烧鸡腿饭并付款。商家接单并出餐，取餐前让食客点击取消。核对扣餐料费 7.80 元、应退 22.20 元后确认。若刚好发生取餐，刷新订单再确认新的金额。
+2. 另下一单，商家接单后让骑手认领。商家展开“异常上报”，填写原因并上报无法出餐。此时订单暂停。用 `npm.cmd run review` 查询申请编号，运行 `npm.cmd run review -- 1 merchant-fault`。核对食客全额退款、骑手补偿 3 元和商家罚款 5 元。
+3. 另下一单，骑手一号上报配送异常。按实际申请编号运行 `npm.cmd run review -- 2 rider-emergency`。用另一浏览器窗口的独立会话登录骑手二号并认领。若原骑手尚未取餐，新骑手正常到店并取餐。若已取餐，新骑手输入原骑手界面上的一次性交接码，再送达。食客确认后查看结算。
+
+| 申请类型 | 允许的审核决定 |
+| --- | --- |
+| 商家无法出餐 | `merchant-fault` 商家责任，或 `merchant-emergency` 突发情况免罚 |
+| 骑手配送异常 | `rider-fault` 恶意退单罚款，或 `rider-emergency` 正常改派 |
+| 到店等餐超时 | `delay` 核实商家出餐过久，骑手在仍未出餐时发起 |
+| 任意待处理申请 | `deny` 驳回并恢复履约 |
+
+要演示失败，在**已支付且未送达**时运行 `npm.cmd run refund -- fail 3`，其中 3 是订单编号。随后取消或审核通过需要退款的申请。食客页面会显示失败的退款记录编号。执行 `npm.cmd run refund -- retry 6`，其中 6 是**退款记录编号**。重复执行只返回原记录。
+
+### 超时参数
+
+可在启动前用 `$env:WAIT_SECONDS = '5'` 等方式缩短演示时间。参数取整秒，范围 1 至 86400。后端启动时补查已到期订单，之后每秒扫描。旧的未完成订单也会按规则处理，演示前可用单独的数据库文件。
+
+| 环境变量 | 默认秒数 | 到期动作 |
+| --- | ---: | --- |
+| `PAY_SECONDS` | 60 | 未支付取消，无退款 |
+| `ACCEPT_SECONDS` | 60 | 未接单取消，全额退款 |
+| `WAIT_SECONDS` | 90 | 骑手可上报超时，等待核实 |
+| `CONFIRM_SECONDS` | 60 | 自动收货和结算 |
+| `REASSIGN_SECONDS` | 60 | 改派无人认领，取消并全额退款 |
+
 ## 骑手调试 APK
 
 原生工程位于 `apps/rider-app/android/`，Capacitor 8.6.2 生成的模板使用 Gradle 8.14.3、Android Gradle Plugin 8.13.0 和 Android SDK 36。安装 [Android Studio 和 SDK](https://developer.android.com/studio)，在 SDK Manager 安装 SDK Platform 36、Build Tools、Platform Tools 和 Emulator，创建 AVD。按 [Capacitor 环境要求](https://capacitorjs.com/docs/getting-started/environment-setup) 选择 Android Studio 及其 JDK。若继续使用本机现有 JDK 21，可在当前 PowerShell 会话设置：

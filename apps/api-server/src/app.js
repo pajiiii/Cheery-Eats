@@ -6,9 +6,13 @@ import { openDatabase } from './db/open.js';
 import { verifyPassword } from './modules/accounts/passwords.js';
 import { createOrderService } from './modules/orders/service.js';
 
-export function createApp({ dbPath } = {}) {
+export function createApp({ dbPath, clock } = {}) {
   const db = openDatabase(dbPath);
-  const orders = createOrderService(db);
+  const orders = createOrderService(db, clock);
+  orders.scan();
+  const timer = setInterval(() => {
+    try { orders.scan(); } catch (error) { console.error('订单超时扫描失败', error); }
+  }, 1000).unref();
   const sessions = new Map();
   const app = express();
   app.disable('x-powered-by');
@@ -80,7 +84,7 @@ export function createApp({ dbPath } = {}) {
     console.error(error);
     return res.status(500).json({ message: '服务处理失败' });
   });
-  return { app, close: () => db.close() };
+  return { app, close: () => { clearInterval(timer); db.close(); } };
 }
 
 function orderId(req) {

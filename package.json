@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "db:init": "node scripts/init-db.mjs",
+    "review": "node scripts/review-exception.mjs",
+    "refund": "node scripts/retry-refund.mjs",
     "test": "node --test apps/api-server/tests/integration/*.test.js",
     "build": "npm run build --workspaces --if-present",
     "android:sync": "npm run android:sync -w @cheery-eats/rider"

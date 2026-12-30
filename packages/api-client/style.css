@@ -46,3 +46,8 @@ nav .router-link-active { background: #dcebdd; font-weight: 700; }
 details { margin-top: 10px; }
 summary { cursor: pointer; }
 .actions { margin-top: 12px; }
+.ledger { padding: 4px 12px; background: #f3f7f1; border-radius: 8px; font-size: .92rem; }
+.ledger strong { float: right; font-variant-numeric: tabular-nums; }
+.ledger span { display: block; color: #923710; }
+.order details button { margin: 0 6px 6px 0; }
+.order input { min-width: 0; }

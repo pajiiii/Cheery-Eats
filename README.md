@@ -1,2 +1,11 @@
 # Cheery-Eats
 Wake up and Cheery Eats
+
+模拟外卖平台包含食客网页、商家网页、骑手 App 和 Express + SQLite 后端。使用 Node.js 24，在根目录执行 npm ci 和 npm run dev，即可启动后端和三个浏览器客户端。
+
+- [启动、账号与异常演示](docs/guides/run-demo.md)
+- [项目目录和计划书](目录介绍.md)
+- [第三阶段实施与验收记录](docs/superpowers/plans/2026-12-30-exceptions.md)
+- [订单接口](docs/api/fulfillment.md)
+
+运行 npm test 验证后端，运行 npm run build 构建三端网页。骑手调试 APK 与模拟器联网尚待验收。
