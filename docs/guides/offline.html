@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cheery Eats · 离线演示指南</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1c352c;background:#f5f5ed;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1010px;margin:auto;padding:32px 24px 54px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header strong{font-size:22px;letter-spacing:-.7px}header span,footer{color:#52685e;font-size:14px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.25;margin:32px 0 10px;letter-spacing:-1px}
+p{margin:5px 0}h2{font-size:20px;margin:28px 0 12px}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+a{display:block;text-decoration:none;color:#fff;background:#174c38;border-radius:13px;padding:17px 19px;transition:background .15s}
+a:hover,a:focus-visible{background:#256949}a b{display:block;font-size:19px}a b::after{content:"↗";float:right;color:#cfedb9}
+a span{font:15px/2 ui-monospace,monospace;color:#d8efd2}code{font:15px monospace;color:#154d37;background:#e1ebd9;border-radius:5px;padding:2px 6px}
+article{display:grid;grid-template-columns:112px 1fr;gap:16px;padding:18px 20px;background:white;border:1px solid #dfe5da;border-radius:12px;margin:10px 0}
+time{font-weight:650;color:#795315;font-size:14px;font-variant-numeric:tabular-nums}h3{font-size:17px;margin:0 0 4px}
+article p{color:#40554a;font-size:15px}em{color:#176240;font-weight:700;font-style:normal}footer{margin-top:26px}
+@media(max-width:720px){nav{grid-template-columns:1fr 1fr}article{grid-template-columns:1fr;gap:3px}main{padding:18px 14px}a{padding:13px}}
+@media print{main{padding:0}a,a span{color:#154d37}article{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header><strong>Cheery Eats</strong><span>软件工程课程项目　/　离线演示指南</span></header>
+<h1>用四笔订单演示外卖履约</h1>
+<p>完整解压后双击 <code>Start.cmd</code>，等窗口显示“离线演示已就绪”。保持窗口开启，依次打开下方四个页面。</p>
+<nav aria-label="角色登录">
+<a target="_blank" rel="noopener" href="http://127.0.0.1:5173/"><b>食客</b><span>customer</span></a>
+<a target="_blank" rel="noopener" href="http://127.0.0.1:5174/"><b>商家</b><span>merchant</span></a>
+<a target="_blank" rel="noopener" href="http://127.0.0.1:5175/"><b>骑手一号</b><span>rider1</span></a>
+<a target="_blank" rel="noopener" href="http://127.0.0.1:5175/"><b>骑手二号</b><span>rider2</span></a>
+</nav>
+<p>演示密码 <code>demo1234</code>。两个骑手各用一个新标签页，注意把第二个账号改为 <code>rider2</code>。款项均为模拟数据。</p>
+<h2>九分钟演示顺序</h2>
+<article><time>00:00 – 01:00</time><div><h3>检查初始订单</h3><p>食客打开“我的订单”，核对 #1 待取餐、#2 备餐中、#3 配送中。骑手一号正在配送 #3，另外两单暂不认领。</p></div></article>
+<article><time>01:00 – 04:00</time><div><h3>#4　正常下单与收货</h3><p>食客选一份照烧鸡腿饭，填写地址、下单并支付。商家接单。骑手二号认领 <strong>#4</strong> 并到店，商家确认出餐。二号输入商家页六位取餐码，确认取餐、送达，食客确认收货。</p><p><em>核对三端已完成，商家收入 26 元，骑手二号收入 4 元。</em></p></div></article>
+<article><time>04:00 – 05:00</time><div><h3>#1　出餐后取消</h3><p>食客在待取餐的 #1 点击取消，确认预览金额。<em>实付 30 元，扣餐料费 7.80 元，退款 22.20 元。</em></p></div></article>
+<article><time>05:00 – 07:00</time><div><h3>#2　商家责任与补偿</h3><p>骑手二号先认领 #2。等商家看到已认领，再展开“异常上报”，填写“食材不足”并上报无法出餐。双击 <code>Review.cmd</code>，输入申请编号，选择“商家责任”。</p><p><em>食客全退 30 元，商家罚款 5 元，骑手二号另获 3 元。</em></p></div></article>
+<article><time>07:00 – 09:00</time><div><h3>#3　配送接力</h3><p>骑手一号上报“车辆故障”。再次双击 <code>Review.cmd</code>，输入新申请编号，选择“骑手突发情况改派”。骑手二号在 60 秒内认领，输入一号页面的交接码，交接后送达。食客确认收货。</p><p><em>核对二号收到 4 元，刷新页面后结果保留。</em></p></div></article>
+<footer>停止时在启动窗口按 Ctrl+C。重演前先停止服务，再双击 Reset.cmd 和 Start.cmd。旧数据保留在 data/demo。<br>审核使用申请编号 id。页面约每两秒刷新，若版本过期，先核对最新状态再操作。</footer>
+</main></body></html>

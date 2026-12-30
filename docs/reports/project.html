@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><title>模拟外卖平台 · 软件工程项目报告</title>
+<style>
+@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#e6ebe6;color:#19382e;font:10.5pt/1.7 'Microsoft YaHei',sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+section{width:210mm;height:296.8mm;background:white;margin:12px auto;position:relative;padding:14mm 17mm;break-after:page}
+section:last-child{break-after:auto}header,footer{display:flex;align-items:center;justify-content:space-between;color:#446155;font:9pt 'Microsoft YaHei';letter-spacing:1px}
+header strong{font:bold 13pt Arial;color:#19513c;letter-spacing:0}footer{position:absolute;bottom:12mm;left:17mm;right:17mm;border-top:1px solid #bfd1c5;padding-top:3mm}
+h1{font-size:24pt;margin:9mm 0 3mm;letter-spacing:-.6px;line-height:1.32}h2{margin:7mm 0 2mm;font-size:14pt;color:#185940}h2 small{color:#98723a;font-size:11pt;padding-right:3mm}p{margin:2mm 0}
+.lead{font-size:11.5pt;line-height:1.8;color:#395348}.hero{background:#143f32;padding:8mm 9mm;margin:9mm 0 6mm;color:white;border-radius:3mm}.hero h1{font-size:27pt;margin:2mm 0 3mm}.hero div{color:#d6ecac;font-size:10pt;letter-spacing:2px}.hero p{color:#e1f1e4;font-size:11pt;margin:0}
+table{border-collapse:collapse;width:100%;font-size:10pt;line-height:1.6;margin:2mm 0 0}td,th{padding:2.7mm 3mm;text-align:left;vertical-align:top;border-bottom:1px solid #dce6df}th{background:#e5f0e7;color:#224f3a;font-weight:600}td:first-child{font-weight:bold;white-space:nowrap}
+.note{background:#fcf4e4;padding:3mm 4mm;border-left:3px solid #bb823e;color:#674712;margin-top:5mm;font-size:10pt}
+.flow{background:#edf5ef;display:flex;align-items:center;justify-content:space-between;padding:4mm 3mm;font-weight:bold;font-size:10pt;border-radius:2mm}.flow i{font-style:normal;color:#7c946f}
+.metrics{display:flex;margin:5mm 0;gap:4mm}.metrics div{flex:1;padding:2.5mm 3mm;border-top:2px solid #719e73;background:#f0f6ef;font-size:9.5pt}.metrics b{display:block;color:#144d38;font: bold 21pt/1.35 Arial}
+code{font:10pt Consolas,monospace;color:#124c33}b{color:#17543d}.num td:not(:first-child),.num th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.small{font-size:9.5pt;color:#476253}
+section:last-child td,section:last-child th{padding:2mm 3mm}
+@media print{body{background:white}section{margin:0}}
+</style></head>
+<body>
+<section>
+<header><strong>Cheery Eats</strong><span>软件工程课程项目　 /　2026.12.30</span></header>
+<div class="hero"><div>第五阶段　交付与演练</div><h1>模拟外卖平台项目报告</h1>
+<p>食客、商家和骑手如何在同一笔订单上协作？本项目用三个客户端和一套本地账本演示从下单到收货的过程，并让每一次取消、赔付和改派都能追溯。</p></div>
+<h2><small>01</small>交付结论</h2>
+<p class="lead">Windows x64 离线网页包已通过解压彩排。演示电脑无需预装 Node.js，也无需执行在线依赖安装。三个网页连接同一本机后端，浏览器仅访问本机地址即可完成四笔演示订单。</p>
+<div class="metrics"><div><b>12 / 12</b>计划书关键业务场景</div><div><b>16 / 16</b>后端测试组</div><div><b>4</b>离线彩排订单</div><div><b>1.85 s</b>前台同步最长样本</div></div>
+<p class="small">同步用时来自第四阶段七笔订单，测量从食客点击支付返回到商家看到“等待接单”的时间。该数值只反映本机前台浏览器的测试结果。</p>
+<h2><small>02</small>系统边界与部署</h2>
+<table><thead><tr><th>组成</th><th>端口</th><th>功能与交互</th></tr></thead><tbody>
+<tr><td>食客网页</td><td>5173</td><td>浏览六道菜品，提交地址、付款、取消、核对退款和收货。</td></tr>
+<tr><td>商家网页</td><td>5174</td><td>接单、拒单、出餐、展示取餐码及上报无法出餐。</td></tr>
+<tr><td>骑手网页</td><td>5175</td><td>两个账号独立登录，认领、到店、取餐、交接和送达。</td></tr>
+<tr><td>公共后端</td><td>3000</td><td>Express 校验身份和业务动作，SQLite 保存订单、任务和账本。</td></tr>
+</tbody></table>
+<p>三端使用 Vue 3 和 Vite。页面在前台每两秒刷新，提交动作后立即读取服务端结果。业务限定为单商家、虚构账号和模拟支付，不连接真实资金、地图或短信系统。</p>
+<div class="note"><strong>交付边界</strong>　按本次范围，骑手使用浏览器。另附 Capacitor Android 工程与构建脚本。未安装 Android SDK，未生成 APK，尚未验证模拟器联网和原生履约。</div>
+<footer><span>模拟外卖平台　 /　交付概览</span><span>01　/　03</span></footer>
+</section>
+<section>
+<header><strong>Cheery Eats</strong><span>业务设计　 /　状态与资金</span></header>
+<h1>同一笔订单如何保持一致</h1>
+<p class="lead">备餐与配送可以并行。商家出餐、当前骑手已到店、六位取餐码正确，三个条件同时满足后，骑手才能取餐。支付、退款和异常审核单独记录，避免用一个状态表达多种结果。</p>
+<h2><small>03</small>履约与异常</h2>
+<div class="flow">待支付<i>→</i>等待接单<i>→</i>备餐中<i>→</i>待取餐<i>→</i>配送中<i>→</i>已送达<i>→</i>已完成</div>
+<p><b>取消与审核。</b>食客取消前确认扣费预览。商家或骑手提交异常后暂停履约，演示者用本地脚本审核。驳回后继续配送，通过后按责任类型取消或改派。已取消的订单仍可显示退款失败。</p>
+<p><b>改派与交接。</b>原任务关闭并保留历史，后端创建新的待认领任务。取餐前改派按正常取餐流程继续。配送中改派时，原骑手提供一次性交接码，新骑手完成交接后方可送达。</p>
+<h2><small>04</small>退款、补偿与结算</h2>
+<p>以一份 26 元的照烧鸡腿饭和 4 元配送费为例，实付 30 元。餐料费按菜品金额的 30% 计算，配送中另扣配送费的 50%。所有金额按整数分存储，扣费规则在下单时形成快照。</p>
+<table class="num"><tr><th>场景</th><th>食客退款</th><th>商家收支</th><th>骑手收支</th></tr>
+<tr><td>正常完成</td><td>0.00 元</td><td>+26.00 元</td><td>+4.00 元</td></tr>
+<tr><td>未出餐取消</td><td>30.00 元</td><td>0.00 元</td><td>0.00 元</td></tr>
+<tr><td>已出餐未取餐取消</td><td>22.20 元</td><td>+7.80 元</td><td>0.00 元</td></tr>
+<tr><td>配送中食客取消</td><td>20.20 元</td><td>+7.80 元</td><td>+2.00 元</td></tr>
+<tr><td>商家责任，骑手已认领</td><td>30.00 元</td><td>−5.00 元</td><td>+3.00 元</td></tr></table>
+<p class="small">罚款和补偿分别与模拟平台记账，不影响食客应退款。接力完成后配送费归最终配送骑手。</p>
+<h2><small>05</small>一致性控制</h2>
+<p>每次变更核对角色、归属、状态与版本。SQLite 事务一起提交订单、配送任务、资金记录和日志。唯一索引限制每单一个活动任务、每位骑手一笔活动配送。请求编号防止重复下单，退款失败只重试原记录。服务重启后补查逾期订单，避免遗漏或重复记账。</p>
+<footer><span>模拟外卖平台　 /　设计与实现</span><span>02　/　03</span></footer>
+</section>
+<section>
+<header><strong>Cheery Eats</strong><span>质量验证　 /　演示交付</span></header>
+<h1>验证结果与现场演示</h1>
+<p class="lead">先用隔离数据库验证金额和状态，再以独立 HTTP 请求制造竞争，最后从解压后的交付包启动四个登录会话，逐笔核对页面与资金记录。</p>
+<h2><small>06</small>测试与修复</h2>
+<table><tr><th>检查对象</th><th>验证结果</th></tr>
+<tr><td>并发与权限</td><td>两个骑手抢同一单、一个骑手抢两单，均为一次成功、一次冲突。已修复忙碌骑手仍能看到开放任务的问题。</td></tr>
+<tr><td>重复与断网</td><td>同一请求重放只创建一单。丢弃已提交订单的响应后，页面刷新找回原单。取消和拒单按操作人及动作区分。</td></tr>
+<tr><td>超时与重试</td><td>未支付超时不退款，接单超时全退。失败退款在重启后重试成功，退款、补偿和罚款都没有重复累计。</td></tr>
+<tr><td>离线与恢复</td><td>在含中文和空格的临时目录解压，使用包内运行时，限制浏览器仅访问本机。四笔订单完成预期操作，重启保留结果，重置和备份恢复均通过。</td></tr>
+</table>
+<h2><small>07</small>九分钟演示安排</h2>
+<p>完整解压，双击 <code>Start.cmd</code>，等服务就绪后从指南打开食客、商家和两个骑手页面。以下编号适用于新建演示库。两次审核均在 <code>Review.cmd</code> 中按实际申请编号处理。</p>
+<table><tr><th>时间</th><th>演示内容</th><th>观察重点</th></tr>
+<tr><td>0–1 分钟</td><td>登录并核对预置订单</td><td>待取餐、备餐中、配送中三种状态。</td></tr>
+<tr><td>1–4 分钟</td><td>新建 #4，骑手二号配送</td><td>三端完成订单，核对 26 元和 4 元结算。</td></tr>
+<tr><td>4–5 分钟</td><td>食客取消 #1</td><td>扣餐料费 7.80 元，应退 22.20 元。</td></tr>
+<tr><td>5–7 分钟</td><td>二号认领 #2，商家上报</td><td>审核商家责任，核对全退、补偿与罚款。</td></tr>
+<tr><td>7–9 分钟</td><td>一号上报 #3，二号接力</td><td>60 秒内认领，交接后送达，食客确认。</td></tr></table>
+<div class="note"><strong>复盘与重演</strong>　停止服务后双击 Reset.cmd，重新启动即可恢复初始场景。旧库保存在 data/demo。自动彩排用时约 55 秒，不含现场讲解时间。</div>
+<p class="small">依据为项目书第 4、6、7 节和第四、五阶段验收记录。复现命令见源码包内的交付清单。</p>
+<footer><span>模拟外卖平台　 /　验收与演练</span><span>03　/　03</span></footer>
+</section>
+</body></html>

@@ -1,5 +1,11 @@
 # 启动与演示订单主流程
 
+## 离线交付版
+
+解压 Windows x64 演示包并双击 `Start.cmd`。使用包内 `Review.cmd` 审核，停止服务后用 `Reset.cmd` 开始新一轮。见[逐笔演示指南](offline.html)与[完整命令](../reports/phase-five.md)。离线包使用独立的 data/demo，不读取开发库。
+
+## 源码开发版
+
 在项目根目录用 PowerShell 执行：
 
 ```powershell
@@ -61,6 +67,8 @@ npm.cmd run dev
 在根目录完成[测试环境准备](../../tests/目录介绍.md)后，运行 `npm.cmd run test:acceptance`。见[验收场景与实测结果](../testing/phase-four.md)。
 
 ## 骑手调试 APK
+
+本次交付的[构建脚本](../../scripts/build-apk.mjs)要求已安装 SDK 36 和 JDK 21。可运行 `npm.cmd run android:apk -- SDK路径 JDK路径`，也可配置 ANDROID_HOME 和 JAVA_HOME 后运行 `npm.cmd run android:apk`。成功时输出调试 APK 到 artifacts/apk 并打印 SHA-256。以下为手动检查步骤。
 
 原生工程位于 `apps/rider-app/android/`，Capacitor 8.6.2 生成的模板使用 Gradle 8.14.3、Android Gradle Plugin 8.13.0 和 Android SDK 36。安装 [Android Studio 和 SDK](https://developer.android.com/studio)，在 SDK Manager 安装 SDK Platform 36、Build Tools、Platform Tools 和 Emulator，创建 AVD。按 [Capacitor 环境要求](https://capacitorjs.com/docs/getting-started/environment-setup) 选择 Android Studio 及其 JDK。若继续使用本机现有 JDK 21，可在当前 PowerShell 会话设置：
 

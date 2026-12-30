@@ -6,6 +6,10 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:package": "npm run build && node scripts/package-demo.mjs",
+    "test:offline": "node --test tests/e2e/offline.cjs",
+    "android:apk": "node scripts/build-apk.mjs",
     "db:init": "node scripts/init-db.mjs",
     "review": "node scripts/review-exception.mjs",
     "refund": "node scripts/retry-refund.mjs",
