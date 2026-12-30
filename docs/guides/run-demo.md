@@ -56,6 +56,10 @@ npm.cmd run dev
 | `CONFIRM_SECONDS` | 60 | 自动收货和结算 |
 | `REASSIGN_SECONDS` | 60 | 改派无人认领，取消并全额退款 |
 
+## 第四阶段联调
+
+在根目录完成[测试环境准备](../../tests/目录介绍.md)后，运行 `npm.cmd run test:acceptance`。见[验收场景与实测结果](../testing/phase-four.md)。
+
 ## 骑手调试 APK
 
 原生工程位于 `apps/rider-app/android/`，Capacitor 8.6.2 生成的模板使用 Gradle 8.14.3、Android Gradle Plugin 8.13.0 和 Android SDK 36。安装 [Android Studio 和 SDK](https://developer.android.com/studio)，在 SDK Manager 安装 SDK Platform 36、Build Tools、Platform Tools 和 Emulator，创建 AVD。按 [Capacitor 环境要求](https://capacitorjs.com/docs/getting-started/environment-setup) 选择 Android Studio 及其 JDK。若继续使用本机现有 JDK 21，可在当前 PowerShell 会话设置：
@@ -63,9 +67,12 @@ npm.cmd run dev
 ```powershell
 $env:JAVA_HOME = 'D:\jdk-21.0.4'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+$env:GRADLE_USER_HOME = Join-Path (Get-Location) 'data\gradle-cache'
 npm.cmd run android:sync
-& '.\apps\rider-app\android\gradlew.bat' -p 'apps/rider-app/android' assembleDebug
+& '.\apps\rider-app\android\gradlew.bat' -p 'apps/rider-app/android' '-Pandroid.overridePathCheck=true' assembleDebug
 ```
+
+上述路径选项仅供 Windows 中文路径下的本次构建使用。请先让 `ANDROID_HOME` 或工程的 `local.properties` 中的 `sdk.dir` 指向已安装的 Android SDK。路径选项只放行项目配置检查，后续编译仍需实测。
 
 构建成功后，调试包默认位于 `apps/rider-app/android/app/build/outputs/apk/debug/app-debug.apk`。后端保持在 3000 端口运行，在 AVD 启动后通过 Android Studio 运行应用，或用 SDK 的 `adb install -r` 安装调试包。原生端默认访问 `http://10.0.2.2:3000/api`，调试清单仅对该地址允许 HTTP。安装后用骑手账号登录，并跟随上面的业务步骤验证联网。
 

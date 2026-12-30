@@ -6,6 +6,7 @@ Wake up and Cheery Eats
 - [启动、账号与异常演示](docs/guides/run-demo.md)
 - [项目目录和计划书](目录介绍.md)
 - [第三阶段实施与验收记录](docs/superpowers/plans/2026-12-30-exceptions.md)
+- [第四阶段联调与验收](docs/testing/phase-four.md)
 - [订单接口](docs/api/fulfillment.md)
 
-运行 npm test 验证后端，运行 npm run build 构建三端网页。骑手调试 APK 与模拟器联网尚待验收。
+运行 `npm test` 验证后端，运行 `npm run build` 构建三端网页。安装[浏览器测试依赖](tests/目录介绍.md)后，执行 `npm run test:acceptance` 可一次完成后端、构建和浏览器验收。骑手调试 APK 与模拟器联网尚待验收。

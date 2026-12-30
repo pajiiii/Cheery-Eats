@@ -26,6 +26,7 @@ const products = ref([]);
 const orders = ref([]);
 const address = ref('');
 const quantities = ref({});
+let pendingCheckout;
 const prepMinutes = ref({});
 const codes = ref({});
 const reasons = ref({});
@@ -61,6 +62,7 @@ function saveSession(next) {
     products.value = [];
     quantities.value = {};
     address.value = '';
+    pendingCheckout = undefined;
     codes.value = {};
     reasons.value = {};
     prepMinutes.value = {};
@@ -84,6 +86,11 @@ async function refresh() {
     orders.value = nextOrders;
     products.value = nextProducts;
     syncError.value = '';
+    // A response may have been lost after the server committed the order.
+    if (pendingCheckout && nextOrders.some(order => order.requestId === pendingCheckout.requestId)) {
+      if (pendingCheckout.draft === JSON.stringify(checkoutBody())) finishCheckout();
+      else pendingCheckout = undefined;
+    }
   } catch (problem) {
     if (current !== sequence) return;
     if (problem.status === 401) {
@@ -132,12 +139,27 @@ async function logout() {
   });
 }
 
+function finishCheckout() {
+  pendingCheckout = undefined;
+  error.value = '';
+  quantities.value = {};
+  address.value = '';
+  emit('show-orders');
+}
+
+function checkoutBody() {
+  return { address: address.value, items: cart.value };
+}
+
 function createOrder() {
   return submit(async () => {
-    await request('/orders', { body: { address: address.value, items: cart.value } });
-    quantities.value = {};
-    address.value = '';
-    emit('show-orders');
+    const body = checkoutBody();
+    const draft = JSON.stringify(body);
+    if (pendingCheckout?.draft !== draft) {
+      pendingCheckout = { draft, requestId: crypto.randomUUID() };
+    }
+    await request('/orders', { body: { ...body, requestId: pendingCheckout.requestId } });
+    finishCheckout();
   });
 }
 
@@ -152,8 +174,7 @@ function availableAction(order) {
     if (order.status === 'PREPARING') return 'ready';
   }
   if (props.role === 'rider') {
-    if (order.canClaim && !orders.value.some(item =>
-      item.isAssignee && ['PREPARING', 'READY', 'DELIVERING'].includes(item.status))) return 'claim';
+    if (order.canClaim) return 'claim';
     if (order.isAssignee && order.handoverPending) return 'handover';
     if (order.isAssignee && order.taskStatus === 'CLAIMED') return 'arrive';
     if (order.isAssignee && order.taskStatus === 'ARRIVED' && order.status === 'READY') return 'pickup';
@@ -223,9 +244,9 @@ onUnmounted(() => {
         <p v-if="!products.length" role="status">暂无可选菜品。</p>
         <div v-for="product in products" :key="product.id" class="menu-row">
           <div><strong>{{ product.name }}</strong><span class="muted">{{ currency(product.priceCent) }}</span></div>
-          <input v-model.number="quantities[product.id]" type="number" :aria-label="product.name + '数量'" min="0" max="99" step="1" placeholder="0">
+          <input v-model.number="quantities[product.id]" :disabled="busy" type="number" :aria-label="product.name + '数量'" min="0" max="99" step="1" placeholder="0">
         </div>
-        <label>配送地址 <input v-model.trim="address" required maxlength="200" placeholder="例如 学校东门"></label>
+        <label>配送地址 <input v-model.trim="address" :disabled="busy" required maxlength="200" placeholder="例如 学校东门"></label>
         <button :disabled="busy || !cart.length || !address">提交订单</button>
       </form>
       <section v-else>

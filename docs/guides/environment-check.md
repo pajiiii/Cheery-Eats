@@ -93,3 +93,11 @@ SDK 定位完成后，再使用其 `platform-tools/adb.exe` 和 `emulator/emulat
 启动、演示账号和安卓命令见[启动与演示](run-demo.md)。环境问题及重试结果见根目录[问题日志](../../问题日志.md)。
 
 Gradle 默认分发地址在本轮机器上连接出错，已切换到 Gradle 官方直连地址并核对官方 SHA-256。Wrapper 已显示下载进度。Android SDK 36 和 AVD 仍待定位或安装，APK 构建和原生联网未通过验收。[Gradle 官方校验值](https://gradle.org/release-checksums/)
+
+## 2026-12-30 第四阶段复查
+
+Node.js 24.18.0、SQLite、Edge 和三端构建已通过[第四阶段验收中的网页与接口检查](../testing/phase-four.md)。`npm.cmd run android:sync` 成功，调试网页资源已同步。
+
+使用 JDK 21.0.4、本机系统代理和工作区内的 Gradle 缓存，Wrapper 已下载并启动 Gradle 8.14.3。首次配置被 Windows 中文路径检查拦截，按插件提示仅本次传入 `-Pandroid.overridePathCheck=true` 后进入编译依赖解析。未修改全局代理或 Gradle 配置。
+
+调试构建随后报 `SDK location not found`。未找到指向有效 SDK 的环境变量或本地工程配置，常用目录和有限深度查找也未定位到 SDK 36、adb 或 AVD。系统报告 `HypervisorPresent=False`，模拟器硬件加速尚未实测。本轮未生成调试包，原生端需在配置 SDK 与模拟器后复测。

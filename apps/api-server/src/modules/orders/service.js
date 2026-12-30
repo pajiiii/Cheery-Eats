@@ -38,6 +38,11 @@ export function createOrderService(db, clock = Date.now) {
   `;
   const readOrder = db.prepare(orderQuery + ' WHERE o.id = ?');
   const priorRider = db.prepare('SELECT 1 FROM delivery_tasks WHERE order_id = ? AND rider_id = ?');
+  const busyRider = db.prepare('SELECT 1 FROM delivery_tasks WHERE rider_id = ? AND active = 1');
+  const existingOrder = db.prepare('SELECT id, address FROM orders WHERE customer_id = ? AND request_id = ?');
+  const priorCancellation = db.prepare(`
+    SELECT 1 FROM order_logs WHERE order_id = ? AND actor_id = ? AND action = ? AND to_status = 'CANCELLED'
+  `);
   const items = db.prepare('SELECT product_id AS productId, name, price_cent AS priceCent, quantity FROM order_items WHERE order_id = ?');
   const history = db.prepare(`
     SELECT l.action, l.from_status AS fromStatus, l.to_status AS toStatus, l.reason,
@@ -64,7 +69,7 @@ export function createOrderService(db, clock = Date.now) {
 
   function canClaim(row, actor) {
     return !row.pending && row.task_status === 'OPEN' && row.previous_rider !== actor.id &&
-      ['PREPARING', 'READY', 'DELIVERING'].includes(row.status);
+      ['PREPARING', 'READY', 'DELIVERING'].includes(row.status) && !busyRider.get(actor.id);
   }
 
   function hasAccess(row, actor) {
@@ -80,6 +85,7 @@ export function createOrderService(db, clock = Date.now) {
     const waitUntil = row.arrived_at && row.status === 'PREPARING' ? after(row.arrived_at, timeouts.wait) : null;
     return {
       id: row.id, status: row.status, version: row.version,
+      requestId: actor.role === 'customer' ? row.request_id : undefined,
       createdAt: row.created_at, estimatedReadyAt: row.estimated_ready_at, paidAt: row.paid_at,
       subtotalCent: row.subtotal_cent, deliveryFeeCent: row.delivery_fee_cent,
       totalCent: row.subtotal_cent + row.delivery_fee_cent,
@@ -122,17 +128,33 @@ export function createOrderService(db, clock = Date.now) {
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 30) {
       throw new HttpError(400, '请选择 1 至 30 种菜品');
     }
-    const productIds = new Set();
-    const findProduct = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1');
-    const selections = body.items.map(item => {
+    const requestId = body.requestId;
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(requestId))) {
+      throw new HttpError(400, '下单请求编号无效');
+    }
+    const quantities = new Map();
+    for (const item of body.items) {
       if (!Number.isSafeInteger(item?.productId) || !Number.isInteger(item?.quantity) ||
-          item.quantity < 1 || item.quantity > 99 || productIds.has(item.productId)) {
+          item.quantity < 1 || item.quantity > 99 || quantities.has(item.productId)) {
         throw new HttpError(400, '菜品及数量无效，每种菜品最多 99 份');
       }
-      const product = findProduct.get(item.productId);
+      quantities.set(item.productId, item.quantity);
+    }
+    // Check a retry against the original snapshot even if the menu has since changed.
+    const previous = requestId && existingOrder.get(actor.id, requestId);
+    if (previous) {
+      const original = items.all(previous.id);
+      if (previous.address !== address || original.length !== quantities.size ||
+          original.some(item => quantities.get(item.productId) !== item.quantity)) {
+        throw new HttpError(409, '下单请求编号已用于其他内容，请核对已有订单');
+      }
+      return detail(previous.id, actor);
+    }
+    const findProduct = db.prepare('SELECT * FROM products WHERE id = ? AND active = 1');
+    const selections = Array.from(quantities, ([productId, quantity]) => {
+      const product = findProduct.get(productId);
       if (!product) throw new HttpError(400, '菜品已下架或不存在');
-      productIds.add(item.productId);
-      return { ...product, quantity: item.quantity };
+      return { ...product, quantity };
     });
     const merchantId = selections[0].merchant_id;
     if (selections.some(item => item.merchant_id !== merchantId)) {
@@ -142,10 +164,11 @@ export function createOrderService(db, clock = Date.now) {
     const now = timestamp();
     const code = sixDigits();
     const { lastInsertRowid: id } = db.prepare(`
-      INSERT INTO orders (customer_id, merchant_id, address, status, subtotal_cent, delivery_fee_cent, pickup_code, created_at, material_cent, partial_delivery_cent)
-      VALUES (?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?, ?, ?)
+      INSERT INTO orders (customer_id, merchant_id, address, status, subtotal_cent, delivery_fee_cent,
+                          pickup_code, created_at, material_cent, partial_delivery_cent, request_id)
+      VALUES (?, ?, ?, 'PENDING_PAYMENT', ?, ?, ?, ?, ?, ?, ?)
     `).run(actor.id, merchantId, address, subtotal, deliveryFeeCent, code, now,
-      Math.round(subtotal * 30 / 100), Math.round(deliveryFeeCent / 2));
+      Math.round(subtotal * 30 / 100), Math.round(deliveryFeeCent / 2), requestId ?? null);
     const insertItem = db.prepare('INSERT INTO order_items (order_id, product_id, name, price_cent, quantity) VALUES (?, ?, ?, ?, ?)');
     for (const item of selections) insertItem.run(id, item.id, item.name, item.price_cent, item.quantity);
     insertLog.run(id, actor.id, 'create', null, 'PENDING_PAYMENT', now, null);
@@ -208,8 +231,8 @@ export function createOrderService(db, clock = Date.now) {
     }
     if (!Number.isSafeInteger(body?.version) || body.version < 1) throw new HttpError(400, '缺少有效的订单版本');
     if ((action === 'pay' && row.paid_at) ||
-        (action === 'cancel' && row.status === 'CANCELLED') ||
-        (action === 'reject' && row.status === 'CANCELLED' && row.paid_at) ||
+        (['cancel', 'reject'].includes(action) && row.status === 'CANCELLED' &&
+          priorCancellation.get(id, actor.id, action)) ||
         (action === 'pickup' && row.task_status === 'PICKED_UP' && body.code === row.pickup_code)) {
       return present(row, actor);
     }
@@ -251,10 +274,8 @@ export function createOrderService(db, clock = Date.now) {
         status = 'READY';
         break;
       case 'claim':
+        if (busyRider.get(actor.id)) throw new HttpError(409, '请先完成当前配送任务');
         if (!canClaim(row, actor)) throw new HttpError(409, '任务已关闭或需要另一位骑手认领');
-        if (db.prepare('SELECT 1 FROM delivery_tasks WHERE rider_id = ? AND active = 1').get(actor.id)) {
-          throw new HttpError(409, '请先完成当前配送任务');
-        }
         db.prepare("UPDATE delivery_tasks SET status = 'CLAIMED', rider_id = ?, claim_deadline = NULL WHERE id = ?").run(actor.id, row.task_id);
         break;
       case 'arrive':
