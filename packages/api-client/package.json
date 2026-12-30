@@ -1,0 +1,9 @@
+{
+  "name": "@cheery-eats/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.js", "./panel": "./FulfillmentPanel.vue", "./style.css": "./style.css" },
+  "peerDependencies": { "vue": "^3.5.0" },
+  "dependencies": { "@cheery-eats/contracts": "*" }
+}

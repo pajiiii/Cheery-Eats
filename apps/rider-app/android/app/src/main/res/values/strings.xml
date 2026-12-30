@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Cheery Eats 骑手</string>
+    <string name="title_activity_main">Cheery Eats 骑手</string>
+    <string name="package_name">com.cheeryeats.rider</string>
+    <string name="custom_url_scheme">com.cheeryeats.rider</string>
+</resources>

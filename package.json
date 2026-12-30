@@ -1,0 +1,14 @@
+{
+  "name": "cheery-eats",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24 <27" },
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "db:init": "node scripts/init-db.mjs",
+    "test": "node --test apps/api-server/tests/integration/*.test.js",
+    "build": "npm run build --workspaces --if-present",
+    "android:sync": "npm run android:sync -w @cheery-eats/rider"
+  }
+}

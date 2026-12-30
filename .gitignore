@@ -1,0 +1,55 @@
+# Dependencies and build outputs
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.jks
+*.keystore
+
+# SQLite runtime data
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/data/*
+!/data/目录介绍.md
+!/data/backups/
+/data/backups/*
+!/data/backups/目录介绍.md
+
+# Local logs and delivery artifacts; retain directory documentation
+*.log
+/logs/**
+!/logs/**/
+!/logs/**/目录介绍.md
+/artifacts/**
+!/artifacts/**/
+!/artifacts/**/目录介绍.md
+
+# Android local configuration and generated outputs
+.gradle/
+.idea/
+.cxx/
+.externalNativeBuild/
+local.properties
+**/android/**/build/
+**/android/captures/
+**/android/app/src/main/assets/public/
+*.apk
+*.aab
+
+# OS and editor temporary files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

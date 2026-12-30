@@ -1,0 +1,6 @@
+{
+  "appId": "com.cheeryeats.rider",
+  "appName": "Cheery Eats 骑手",
+  "webDir": "dist",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

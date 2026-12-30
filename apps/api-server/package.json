@@ -1,0 +1,7 @@
+{
+  "name": "@cheery-eats/api",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "node --watch src/server.js", "start": "node src/server.js" },
+  "dependencies": { "express": "5.3.0", "better-sqlite3": "13.2.0", "@cheery-eats/contracts": "*" }
+}
