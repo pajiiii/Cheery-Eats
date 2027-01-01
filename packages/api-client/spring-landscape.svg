@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 310" fill="none" stroke-linecap="round">
+  <defs>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffc45a" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#fff3d9" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f1a252" stop-opacity=".36"/>
+      <stop offset="1" stop-color="#faca89" stop-opacity=".24"/>
+    </linearGradient>
+    <g id="cloud" stroke="#d29b43" stroke-width="1.5">
+      <path d="M0 31h66c22 0 23-24 6-24q-10 0-11 9-1 9 9 8M12 24h41c-8-12 7-24 18-21 12-16 33-6 32 8-1 12-17 12-17 3q0-7 7-5m-9 22h61m-47-7h26m-84 14h60" />
+    </g>
+    <path id="far" d="M0 54C78 54 91 191 191 178S345 76 452 131 583 215 740 223 927 82 1050 147 1177 220 1276 137 1364 44 1440 38"/>
+    <path id="hills" d="M0 95C105 87 119 207 237 211S421 111 513 178 725 250 807 219 946 111 1053 183 1222 239 1289 163 1358 88 1440 79"/>
+    <path id="near" d="M0 189C112 188 135 257 292 250S456 197 575 242 753 292 881 258 1027 208 1154 243 1300 174 1440 178"/>
+    <path id="waves" d="M0 230c108-70 213 97 334 41s180 16 320 32 299-67 452-24 207-105 334-48"/>
+    <g id="ripple" stroke="#d99430" stroke-width="1">
+      <path d="M0 0h130M39 5h48M90 5h12M-16 0h10M11 10h36"/>
+    </g>
+  </defs>
+  <circle cx="1280" cy="99" r="60" fill="#f7b242" opacity=".36"/>
+  <g opacity=".67">
+    <use href="#cloud" transform="translate(1160 70) scale(.73)"/>
+    <use href="#cloud" transform="translate(92 46) scale(.9)"/>
+    <use href="#cloud" transform="translate(325 97) scale(-.53 .53)"/>
+    <use href="#cloud" transform="translate(880 110) scale(.49)"/>
+  </g>
+  <path d="M0 54C78 54 91 191 191 178S345 76 452 131 583 215 740 223 927 82 1050 147 1177 220 1276 137 1364 44 1440 38V310H0Z" fill="url(#mist)"/>
+  <g stroke="#db9f48" opacity=".7">
+    <use href="#far"/><use href="#far" y="5"/><use href="#far" y="11"/><use href="#far" y="18"/>
+  </g>
+  <path d="M0 95C105 87 119 207 237 211S421 111 513 178 725 250 807 219 946 111 1053 183 1222 239 1289 163 1358 88 1440 79V310H0Z" fill="#fff2d8"/>
+  <g stroke="#dc9936" stroke-width="1" opacity=".63">
+    <use href="#hills"/><use href="#hills" y="5"/><use href="#hills" y="10"/><use href="#hills" y="15"/><use href="#hills" y="21"/>
+  </g>
+  <use href="#ripple" x="168" y="182" opacity=".55"/>
+  <use href="#ripple" x="1085" y="186" opacity=".65"/>
+  <use href="#ripple" x="611" y="220" opacity=".75"/>
+  <path d="M0 189C112 188 135 257 292 250S456 197 575 242 753 292 881 258 1027 208 1154 243 1300 174 1440 178V310H0Z" fill="url(#ridge)" />
+  <g stroke="#c88a34" opacity=".6">
+    <use href="#near"/><use href="#near" y="6"/><use href="#near" y="13"/>
+  </g>
+  <path d="M0 230c108-70 213 97 334 41s180 16 320 32 299-67 452-24 207-105 334-48v79H0Z" fill="#ffe6bb"/>
+  <g stroke="#d89438" opacity=".78">
+    <use href="#waves"/><use href="#waves" y="5"/><use href="#waves" y="10"/><use href="#waves" y="15"/><use href="#waves" y="20"/><use href="#waves" y="25"/><use href="#waves" y="30"/><use href="#waves" y="35"/>
+  </g>
+</svg>

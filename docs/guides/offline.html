@@ -5,19 +5,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cheery Eats · 离线演示指南</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#1c352c;background:#f5f5ed;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
-main{max-width:1010px;margin:auto;padding:32px 24px 54px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header strong{font-size:22px;letter-spacing:-.7px}header span,footer{color:#52685e;font-size:14px}
-h1{font-size:clamp(28px,5vw,42px);line-height:1.25;margin:32px 0 10px;letter-spacing:-1px}
-p{margin:5px 0}h2{font-size:20px;margin:28px 0 12px}nav{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
-a{display:block;text-decoration:none;color:#fff;background:#174c38;border-radius:13px;padding:17px 19px;transition:background .15s}
-a:hover,a:focus-visible{background:#256949}a b{display:block;font-size:19px}a b::after{content:"↗";float:right;color:#cfedb9}
-a span{font:15px/2 ui-monospace,monospace;color:#d8efd2}code{font:15px monospace;color:#154d37;background:#e1ebd9;border-radius:5px;padding:2px 6px}
-article{display:grid;grid-template-columns:112px 1fr;gap:16px;padding:18px 20px;background:white;border:1px solid #dfe5da;border-radius:12px;margin:10px 0}
-time{font-weight:650;color:#795315;font-size:14px;font-variant-numeric:tabular-nums}h3{font-size:17px;margin:0 0 4px}
-article p{color:#40554a;font-size:15px}em{color:#176240;font-weight:700;font-style:normal}footer{margin-top:26px}
+*{box-sizing:border-box}
+body{margin:0;color:#46261d;background:radial-gradient(ellipse 80% 420px at 50% 0,#ffe5a6aa,transparent),#fff7e8;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1010px;margin:auto;padding:26px 24px 54px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:3px double #d99f4c;padding-bottom:14px}
+header strong{font-size:22px;letter-spacing:-.7px;color:#931715}
+header strong::after{content:"羊年大吉";display:inline-block;vertical-align:middle;margin-left:14px;border:1px solid #ab281e;border-radius:5px;padding:2px 6px 2px 8px;font:600 14px/1.5 "KaiTi",serif;letter-spacing:2px}
+header span,footer{color:#79594a;font-size:14px}
+h1,h2{font-family:"STZhongsong","华文中宋","Songti SC","SimSun",serif;color:#87161a}
+h1{font-size:clamp(min(8vw,28px),5vw,42px);line-height:1.25;margin:28px 0 10px;text-wrap:balance}
+p{margin:5px 0}h2{font-size:22px;margin:28px 0 12px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
+a{display:block;text-decoration:none;color:#fff7dc;background:linear-gradient(125deg,#c52d20,#991418);border-radius:13px;padding:17px 19px;outline:1px solid #ffc45e;outline-offset:-5px}
+a:hover,a:focus-visible{background:#861215}a:focus-visible{box-shadow:0 0 0 3px #d58d29}
+a b{display:block;font-size:19px}a b::after{content:"↗";float:right;color:#ffdc8d}
+a span{font:15px/2 ui-monospace,monospace;color:#ffe19a}
+code{font:15px monospace;color:#87161a;background:#ffe8ae;border-radius:5px;padding:2px 6px}
+article{display:grid;grid-template-columns:112px 1fr;gap:16px;padding:18px 20px;background:#fffdf8;border:1px solid #ebce9f;border-radius:12px;margin:10px 0}
+time{font-weight:650;color:#904c17;font-size:14px;font-variant-numeric:tabular-nums}h3{font-size:17px;margin:0 0 4px}
+article p{color:#684835;font-size:15px}em{color:#a21a1c;font-weight:700;font-style:normal}footer{margin-top:26px}
 @media(max-width:720px){nav{grid-template-columns:1fr 1fr}article{grid-template-columns:1fr;gap:3px}main{padding:18px 14px}a{padding:13px}}
-@media print{main{padding:0}a,a span{color:#154d37}article{break-inside:avoid}}
+@media print{main{padding:0}a,a span,a b::after{color:#87161a;background:white}article{break-inside:avoid}}
 </style>
 </head>
 <body><main>

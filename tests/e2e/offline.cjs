@@ -105,7 +105,7 @@ test('extracted Windows release: four offline orders, restart, reset and restore
   await see(merchant, 4, '配送进度 已到店');
   await act(merchant, 4, '确认出餐');
   const code = await card(merchant, 4).locator('.code strong').innerText();
-  await card(rider2, 4).getByLabel('取餐码').fill(code);
+  await card(rider2, 4).getByRole('textbox', { name: '取餐码', exact: true }).fill(code);
   await act(rider2, 4, '确认取餐');
   await confirm(4);
   customer.once('dialog', dialog => dialog.accept());
@@ -116,7 +116,7 @@ test('extracted Windows release: four offline orders, restart, reset and restore
   async function report(page, id, label, result) {
     const order = card(page, id);
     await order.getByText('异常上报').click();
-    await order.getByLabel('异常原因').fill('临时故障');
+    await order.getByRole('textbox', { name: '异常原因', exact: true }).fill('临时故障');
     await click(order, label);
     await see(customer, id, '异常处理中，订单已暂停');
     const event = (await order.getByText(/申请 #/).innerText()).match(/#(\d+)/)[1];
@@ -131,7 +131,7 @@ test('extracted Windows release: four offline orders, restart, reset and restore
   await report(rider1, 3, '上报配送异常', 'rider-emergency');
   const relay = await card(rider1, 3).getByText(/请向新骑手提供/).innerText();
   await act(rider2, 3, '认领配送');
-  await card(rider2, 3).getByLabel('交接码').fill(relay.match(/\d{6}/)[0]);
+  await card(rider2, 3).getByRole('textbox', { name: '交接码', exact: true }).fill(relay.match(/\d{6}/)[0]);
   await act(rider2, 3, '确认交接');
   await confirm(3);
   assert.deepEqual(errors, []);

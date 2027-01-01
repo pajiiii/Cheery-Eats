@@ -85,7 +85,7 @@ test('three-client acceptance with two independent rider sessions', async t => {
   async function pickup(id, rider) {
     await click(card(merchant, id), '确认出餐');
     const code = await card(merchant, id).locator('.code strong').innerText();
-    await card(rider, id).getByLabel('取餐码').fill(code);
+    await card(rider, id).getByRole('textbox', { name: '取餐码', exact: true }).fill(code);
     await click(card(rider, id), '确认取餐');
     await see(rider, id, '配送中');
   }
@@ -101,7 +101,7 @@ test('three-client acceptance with two independent rider sessions', async t => {
   async function report(page, id, button, decision) {
     const order = card(page, id);
     await order.getByText('异常上报').click();
-    await order.getByLabel('异常原因').fill('设备故障');
+    await order.getByRole('textbox', { name: '异常原因', exact: true }).fill('设备故障');
     await click(order, button);
     await see(customer, id, '异常处理中，订单已暂停');
     const event = (await order.getByText(/申请 #/).innerText()).match(/#(\d+)/)[1];
@@ -139,7 +139,7 @@ test('three-client acceptance with two independent rider sessions', async t => {
   await report(first, 3, '上报配送异常', 'rider-emergency');
   const relay = await card(first, 3).getByText(/请向新骑手提供/).innerText();
   await click(card(second, 3), '认领配送');
-  await card(second, 3).getByLabel('交接码').fill(relay.match(/\d{6}/)[0]);
+  await card(second, 3).getByRole('textbox', { name: '交接码', exact: true }).fill(relay.match(/\d{6}/)[0]);
   await click(card(second, 3), '确认交接');
   await complete(3, second);
   assert.equal(await card(first, 3).locator('.ledger').count(), 0);

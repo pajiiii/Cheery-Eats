@@ -1,7 +1,12 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { actionLabels, statusLabels } from '@cheery-eats/contracts';
-import { createApi } from './index.js';
+import { createApi, currency } from './index.js';
+import OrderList from './OrderList.vue';
+import OrderCard from './OrderCard.vue';
+import UiIcon from './UiIcon.vue';
+import HelpTip from './HelpTip.vue';
+import DeliveryScene from './DeliveryScene.vue';
+import NewYearEmblem from './NewYearEmblem.vue';
 
 const props = defineProps({
   role: { type: String, required: true },
@@ -27,16 +32,12 @@ const orders = ref([]);
 const address = ref('');
 const quantities = ref({});
 let pendingCheckout;
-const prepMinutes = ref({});
-const codes = ref({});
-const reasons = ref({});
-const fundLabels = { PAYMENT: '模拟支付', REFUND: '退款', COMPENSATION: '补偿', PENALTY: '罚款', SETTLEMENT: '结算收入' };
-const fundStates = { SUCCESS: '成功', PENDING: '待处理', FAILED: '失败' };
-const decisions = {
-  'merchant-fault': '商家责任', 'merchant-emergency': '商家突发情况',
-  'rider-fault': '骑手责任', 'rider-emergency': '骑手突发情况，已改派',
-  delay: '等餐超时属实', deny: '已驳回', pending: '异常处理中'
-};
+const selectedStatus = ref('all');
+const welcome = {
+  customer: ['今天想吃点什么？', '选好餐品，随时查看备餐和配送进度。'],
+  merchant: ['欢迎回到晴日食堂', '及时接单、安排出餐，与骑手核对取餐码。'],
+  rider: ['准备好出发了吗？', '认领配送任务，到店取餐，把美味送到。']
+}[props.role];
 const busy = ref(false);
 const error = ref('');
 const syncError = ref('');
@@ -48,9 +49,12 @@ const cart = computed(() => products.value.flatMap(product => {
   const quantity = Number(quantities.value[product.id]);
   return quantity > 0 ? [{ productId: product.id, quantity }] : [];
 }));
-const currency = cent => '¥' + (cent / 100).toFixed(2);
-const time = iso => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const taskNames = { OPEN: '待认领', CLAIMED: '已认领', ARRIVED: '已到店', PICKED_UP: '已取餐' };
+const subtotal = computed(() => products.value.reduce((sum, p) =>
+  sum + p.priceCent * (quantities.value[p.id] || 0), 0));
+
+function adjust(id, delta) {
+  quantities.value[id] = Math.max(0, Math.min(99, Math.trunc(quantities.value[id] || 0) + delta));
+}
 
 function saveSession(next) {
   sequence++;
@@ -63,9 +67,7 @@ function saveSession(next) {
     quantities.value = {};
     address.value = '';
     pendingCheckout = undefined;
-    codes.value = {};
-    reasons.value = {};
-    prepMinutes.value = {};
+    selectedStatus.value = 'all';
     syncError.value = '';
   }
 }
@@ -144,6 +146,7 @@ function finishCheckout() {
   error.value = '';
   quantities.value = {};
   address.value = '';
+  selectedStatus.value = 'all';
   emit('show-orders');
 }
 
@@ -163,28 +166,7 @@ function createOrder() {
   });
 }
 
-function availableAction(order) {
-  if (order.frozen) return null;
-  if (props.role === 'customer') {
-    if (order.status === 'PENDING_PAYMENT') return 'pay';
-    if (order.status === 'DELIVERED') return 'confirm';
-  }
-  if (props.role === 'merchant') {
-    if (order.status === 'WAITING_ACCEPT') return 'accept';
-    if (order.status === 'PREPARING') return 'ready';
-  }
-  if (props.role === 'rider') {
-    if (order.canClaim) return 'claim';
-    if (order.isAssignee && order.handoverPending) return 'handover';
-    if (order.isAssignee && order.taskStatus === 'CLAIMED') return 'arrive';
-    if (order.isAssignee && order.taskStatus === 'ARRIVED' && order.status === 'READY') return 'pickup';
-    if (order.isAssignee && order.status === 'DELIVERING') return 'deliver';
-  }
-  return null;
-}
-const actionableOrders = computed(() => orders.value.map(order => ({ ...order, action: availableAction(order) })));
-
-function act(order, action = order.action) {
+function act(order, action, extra = {}) {
   if (action === 'cancel') {
     const { materialCent, deliveryCent, refundCent } = order.cancellation;
     const preview = order.paidAt
@@ -194,14 +176,9 @@ function act(order, action = order.action) {
   }
   if (action === 'reject' && !window.confirm('确认拒绝订单 #' + order.id + ' 并全额退款？')) return;
   return submit(async () => {
-    const body = { version: order.version };
-    if (action === 'accept') body.readyMinutes = Number(prepMinutes.value[order.id] ?? 15);
-    if (['pickup', 'handover'].includes(action)) body.code = (codes.value[order.id] ?? '').trim();
+    const body = { version: order.version, ...extra };
     if (action === 'cancel') body.refundCent = order.cancellation.refundCent;
-    if (['incident', 'delay', 'unavailable'].includes(action)) body.reason = reasons.value[order.id];
     await request('/orders/' + order.id + '/actions/' + action, { body });
-    delete codes.value[order.id];
-    delete reasons.value[order.id];
   });
 }
 
@@ -222,97 +199,97 @@ onUnmounted(() => {
 
 <template>
   <header class="topbar">
-    <div class="brand"><strong>Cheery Eats</strong><span>{{ roleName }}</span></div>
-    <div v-if="session" class="user">
-      {{ session.actor.name }}
-      <button type="button" class="quiet" :disabled="busy" @click="logout">退出登录</button>
+    <div class="bar-inner">
+      <div class="brand">
+        <NewYearEmblem />
+        <span class="brand-mark"><UiIcon name="bowl" /></span>
+        <strong>Cheery Eats<span class="spring-caption" aria-hidden="true">羊年大吉</span></strong>
+        <span class="role-name">{{ roleName }}</span>
+      </div>
+      <div v-if="session" class="user">
+        <span>{{ session.actor.name }}</span>
+        <button type="button" class="text-button" :disabled="busy" @click="logout"><UiIcon name="exit" />退出登录</button>
+      </div>
     </div>
   </header>
-  <main class="container" :class="{ narrow: role !== 'merchant' }">
-    <p v-if="error" class="notice" role="alert">{{ error }}</p>
-    <form v-if="!session" class="card login" @submit.prevent="login">
-      <h1>{{ roleName }}登录</h1>
-      <label>账号 <input v-model.trim="username" autocomplete="username" required maxlength="60"></label>
-      <label>密码 <input v-model="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-      <button :disabled="busy">登录</button>
-    </form>
+  <main class="container" :class="[role, { 'login-page': !session }]">
+    <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+    <div v-if="!session" class="card login">
+      <div class="welcome">
+        <h2>{{ welcome[0] }}</h2>
+        <p>{{ welcome[1] }}</p>
+        <DeliveryScene class="scene" />
+      </div>
+      <form class="login-form" @submit.prevent="login">
+        <h1>{{ roleName }}登录</h1>
+        <div class="field">
+          <div class="with-help">
+            <label for="user-account">账号</label>
+            <HelpTip label="登录">
+              <template v-if="role === 'rider'">用 rider1 或 rider2 登录。演示初始订单已由一号骑手配送，新单可由二号骑手认领。</template>
+              <template v-else>使用预置的{{ roleName }}账号 {{ role === 'customer' ? 'customer' : 'merchant' }} 登录。</template>
+              演示密码见离线演示指南。
+            </HelpTip>
+          </div>
+          <div class="with-icon"><UiIcon name="person" /><input id="user-account" v-model.trim="username" autocomplete="username" required maxlength="60"></div>
+        </div>
+        <div class="field">
+          <label for="user-password">密码</label>
+          <div class="with-icon"><UiIcon name="lock" /><input id="user-password" v-model="password" type="password" autocomplete="current-password" placeholder="请输入密码" required maxlength="128"></div>
+        </div>
+        <button class="primary" :disabled="busy">登录<UiIcon name="arrow" /></button>
+        <small>悬停或轻点页面上的问号，查看操作说明。</small>
+      </form>
+    </div>
     <template v-else>
       <slot name="navigation"></slot>
       <p v-if="syncError" class="notice" role="status">{{ syncError }} <button class="quiet" :disabled="busy" @click="refresh">重试</button></p>
-      <form v-if="showMenu" class="card" @submit.prevent="createOrder">
-        <h1>菜单</h1>
-        <p v-if="!products.length" role="status">暂无可选菜品。</p>
-        <div v-for="product in products" :key="product.id" class="menu-row">
-          <div><strong>{{ product.name }}</strong><span class="muted">{{ currency(product.priceCent) }}</span></div>
-          <input v-model.number="quantities[product.id]" :disabled="busy" type="number" :aria-label="product.name + '数量'" min="0" max="99" step="1" placeholder="0">
+      <form v-if="showMenu" class="menu" @submit.prevent="createOrder">
+        <div class="card menu-card">
+          <div class="menu-title">
+            <div>
+              <h1>{{ products[0]?.merchant || '菜单' }}</h1>
+              <div class="with-help">
+                选择菜品和份数
+                <HelpTip label="点餐">点击加减按钮或直接填写数量，每道菜最多 99 份。提交后请在“我的订单”里完成模拟支付。</HelpTip>
+              </div>
+            </div>
+            <DeliveryScene class="menu-scene" />
+          </div>
+          <p v-if="!products.length" class="muted" role="status">暂无可选菜品。</p>
+          <div v-for="product in products" :key="product.id" class="menu-row" :class="{ chosen: quantities[product.id] > 0 }">
+            <div><strong>{{ product.name }}</strong><span class="price">{{ currency(product.priceCent) }}</span></div>
+            <div class="stepper">
+              <button type="button" :disabled="busy || !quantities[product.id]" :aria-label="'减少' + product.name" @click="adjust(product.id, -1)">−</button>
+              <input v-model.number="quantities[product.id]" :disabled="busy" type="number" inputmode="numeric" :aria-label="product.name + '数量'" min="0" max="99" step="1" placeholder="0">
+              <button type="button" :disabled="busy || quantities[product.id] >= 99" :aria-label="'增加' + product.name" @click="adjust(product.id, 1)">+</button>
+            </div>
+          </div>
         </div>
-        <label>配送地址 <input v-model.trim="address" :disabled="busy" required maxlength="200" placeholder="例如 学校东门"></label>
-        <button :disabled="busy || !cart.length || !address">提交订单</button>
+        <aside class="card cart">
+          <h2><UiIcon name="bag" />确认订单</h2>
+          <p v-if="!cart.length" class="muted">请先选择菜品。</p>
+          <template v-for="p in products" :key="p.id">
+            <p v-if="quantities[p.id] > 0" class="cart-row">
+              {{ p.name }} × {{ quantities[p.id] }}<span>{{ currency(p.priceCent * quantities[p.id]) }}</span>
+            </p>
+          </template>
+          <div class="cart-row cart-total">菜品小计<strong>{{ currency(subtotal) }}</strong></div>
+          <small>配送费另计，付款前可查看总额。</small>
+          <div class="field">
+            <div class="with-help">
+              <label for="address">配送地址</label>
+              <HelpTip label="收餐地点">填写清楚的收餐位置，例如“学校东门门卫室”，最多 200 字。骑手认领配送后才能看到地址。</HelpTip>
+            </div>
+            <input id="address" v-model.trim="address" :disabled="busy" required maxlength="200" placeholder="例如 学校东门">
+          </div>
+          <button class="primary" :disabled="busy || !cart.length || !address">提交订单<UiIcon name="arrow" /></button>
+        </aside>
       </form>
-      <section v-else>
-        <div class="section-title">
-          <h1>{{ role === 'rider' ? '配送任务' : role === 'merchant' ? '店铺订单' : '我的订单' }}</h1>
-          <button class="quiet" :disabled="busy" @click="refresh">刷新</button>
-        </div>
-        <p v-if="!actionableOrders.length" class="card muted">暂无订单。</p>
-        <div class="orders">
-          <article v-for="order in actionableOrders" :key="order.id" class="card order">
-            <div class="order-header">
-              <h2>订单 #{{ order.id }}</h2>
-              <strong class="pill">{{ statusLabels[order.status] }}</strong>
-            </div>
-            <ul class="items">
-              <li v-for="item in order.items" :key="item.productId">{{ item.name }} × {{ item.quantity }}</li>
-            </ul>
-            <p><strong>{{ currency(order.totalCent) }}</strong> <span class="muted">含配送费 {{ currency(order.deliveryFeeCent) }}</span></p>
-            <p v-if="order.address">配送地址 {{ order.address }}</p>
-            <p v-if="order.estimatedReadyAt">预计出餐 {{ time(order.estimatedReadyAt) }}</p>
-            <p v-if="taskNames[order.taskStatus]">配送进度 {{ taskNames[order.taskStatus] }}</p>
-            <p v-if="order.pickupCode" class="code">取餐码 <strong>{{ order.pickupCode }}</strong></p>
-            <p v-if="order.claimDeadline" class="notice">已改派，请在 {{ time(order.claimDeadline) }} 前认领</p>
-            <p v-if="order.handoverPending" class="notice">配送接力待交接
-              <strong v-if="order.handoverCode"> · 请向新骑手提供交接码 {{ order.handoverCode }}</strong>
-            </p>
-            <p v-if="order.frozen" class="notice">异常处理中，订单已暂停</p>
-            <p v-for="event in order.exceptions" :key="event.id" class="muted">
-              申请 #{{ event.id }} · {{ decisions[event.decision || 'pending'] }} · {{ event.reason }}
-            </p>
-            <div v-if="order.funds.length" class="ledger">
-              <p v-if="order.deductions" class="muted">
-                已扣餐料费 {{ currency(order.deductions.materialCent) }} · 配送费 {{ currency(order.deductions.deliveryCent) }}
-              </p>
-              <p v-for="entry in order.funds" :key="entry.id">
-                {{ fundLabels[entry.kind] }}{{ fundStates[entry.status] }}
-                <strong>{{ currency(entry.amountCent) }}</strong>
-                <span v-if="entry.failureReason"> · 退款记录 #{{ entry.id }} · {{ entry.failureReason }}</span>
-              </p>
-            </div>
-            <details v-if="order.history?.length">
-              <summary>操作记录</summary>
-              <ol><li v-for="(entry, index) in order.history" :key="index">{{ time(entry.createdAt) }} {{ actionLabels[entry.action] }}</li></ol>
-            </details>
-            <form v-if="order.action" class="actions" @submit.prevent="act(order)">
-              <label v-if="order.action === 'accept'">预计分钟
-                <input type="number" :value="prepMinutes[order.id] ?? 15" @input="prepMinutes[order.id] = $event.target.value" min="1" max="120" step="1" required>
-              </label>
-              <label v-if="['pickup','handover'].includes(order.action)">{{ order.action === 'pickup' ? '取餐码' : '交接码' }} <input v-model.trim="codes[order.id]" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-              <button :disabled="busy">{{ actionLabels[order.action] }}</button>
-            </form>
-            <button v-if="order.cancellation" class="quiet actions" :disabled="busy" @click="act(order, 'cancel')">取消订单</button>
-            <button v-if="order.action === 'accept'" class="quiet actions" :disabled="busy" @click="act(order, 'reject')">拒单并全额退款</button>
-            <details v-if="!order.frozen && (order.action === 'ready' || (order.isAssignee && !order.handoverPending))">
-              <summary>异常上报</summary>
-              <label>异常原因<input v-model.trim="reasons[order.id]" maxlength="200" placeholder="请说明发生了什么"></label>
-              <button v-if="role === 'merchant'" :disabled="busy || !reasons[order.id]" @click="act(order, 'unavailable')">上报无法出餐</button>
-              <template v-else>
-                <button :disabled="busy || !reasons[order.id]" @click="act(order, 'incident')">上报配送异常</button>
-                <button v-if="order.canReportDelay" :disabled="busy || !reasons[order.id]" @click="act(order, 'delay')">上报等餐超时</button>
-                <p v-else-if="order.waitUntil" class="muted">{{ time(order.waitUntil) }} 后可上报等餐超时</p>
-              </template>
-            </details>
-          </article>
-        </div>
-      </section>
+      <OrderList v-else v-model="selectedStatus" :role="role" :orders="orders" :busy="busy"
+        :offline="!!syncError" @refresh="refresh" v-slot="{ order }">
+        <OrderCard :key="order.id" :role="role" :order="order" :busy="busy" @act="(action, extra) => act(order, action, extra)" />
+      </OrderList>
     </template>
   </main>
 </template>

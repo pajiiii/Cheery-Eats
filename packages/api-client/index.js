@@ -1,3 +1,5 @@
+export const currency = cent => '¥' + (cent / 100).toFixed(2);
+
 export function createApi(baseUrl, getToken) {
   return async function request(path, { body, signal } = {}) {
     const headers = {};

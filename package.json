@@ -15,7 +15,8 @@
     "refund": "node scripts/retry-refund.mjs",
     "test": "node --test apps/api-server/tests/integration/*.test.js",
     "test:browser": "node --test tests/e2e/exceptions.cjs",
-    "test:acceptance": "npm test && npm run build && npm run test:browser",
+    "test:ui": "node --test tests/e2e/order-ui.cjs",
+    "test:acceptance": "npm test && npm run build && npm run test:ui && npm run test:browser",
     "build": "npm run build --workspaces --if-present",
     "android:sync": "npm run android:sync -w @cheery-eats/rider"
   }
